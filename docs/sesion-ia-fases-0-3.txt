@@ -1,0 +1,790 @@
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~\AndroidStudioProjects\openclaude\InventarioTienda
+
+▎ [✻] [✻] [✻] · Share Claude Code and earn €10 in usage credits · /passes
+
+❯ /login                                                                        
+  ⎿  Login successful
+
+❯ Lee ESPECIFICACION.md y propón un plan de implementación en estas fases: 1    
+  Room, 2 repositorios y AppContainer, 3 P-01, 4 P-02, 5 DataStore, 6 CSV, 7    
+  revisión. Dime qué archivos crearía en cada una. No escribas código.          
+  Pregúntame lo que no esté claro.                                              
+
+  Searched for 1 pattern, read 5 files (ctrl+o to expand)
+
+● Answered Claude's questions:
+  ⎿  · RF-07 / P-03 Ranking está marcado [A MANO] y no aparece en tus fases. 
+     ¿Cómo lo trato en el plan? → Lo hago yo, solo dejar hueco (Recommended)
+     · ¿Incluyo los requisitos opcionales RF-09 (ranking por marca) y RF-10 
+     (totales sobre la lista)? → Ninguno (Recommended)
+     · ¿Cómo hago la navegación entre pantallas? → Navigation Compose 
+     (Recommended)
+     · ¿Quieres un commit al terminar cada fase? → No, yo hago los commits
+
+● Updated plan
+  ⎿  /plan to preview
+
+● Approved Claude's plan
+  ⎿  Plan saved to: ~\.claude\plans\lee-especificacion-md-y-prop-n-groovy-axolot
+     l-of-0608ba93-d429-4d17-9eb3-86eb941cdd08.md · /plan to edit
+     Plan de implementación: Stock Ropa (InventarioTienda)
+
+     Contexto
+
+     El proyecto es la plantilla vacía de Android Studio (AGP 9.3.3, Kotlin
+     2.2.10 integrado, Compose BOM 2026.02.01, minSdk 24) con solo MainActivity
+     mostrando "Hello Android". Hay que implementar ESPECIFICACION.md v1.0
+     (RF-01 a RF-08) en 7 fases.
+
+     Decisiones ya tomadas:
+     - P-03 Ranking (RF-07/RF-08) lo implementa el usuario a mano. Yo solo dejo
+       el hueco: la opción "Ranking" en el menú de P-01 y la ruta en el NavHost
+       apuntando a un // TODO (sin RankingViewModel, sin PantallaRanking, sin
+       consulta del ranking en el DAO).
+     - RF-09 y RF-10 (opcionales) fuera.
+     - Navegación con Navigation Compose.
+     - Sin commits: los hace el usuario. Al final de cada fase compilo (gradlew 
+       assembleDebug) y me paro para revisión.
+
+     Paquete base: app/src/main/java/com/example/inventariotienda/ (abajo …/).
+
+     Fase 1 — Room
+
+     - gradle/libs.versions.toml: versiones y entradas de Room (room-runtime,
+       room-ktx, room-compiler) y plugin KSP compatible con Kotlin 2.2.10.
+     - build.gradle.kts (raíz) y app/build.gradle.kts: plugin KSP y dependencias
+       de Room.
+     - Nuevos:
+       - …/data/Prenda.kt — @Entity(tableName = "prendas") con los 8 campos;
+         vendida = false por defecto.
+       - …/data/PrendaDao.kt — obtenerTodas(): Flow<List<Prenda>>,
+         obtenerNoVendidas() (suspend, para el CSV), insertar, actualizar
+         (marcar/desmarcar), borrar (todas suspend).
+       - …/data/InventarioDatabase.kt — @Database(version = 1) con singleton
+         getDatabase(context).
+       - …/data/Opciones.kt (o constantes en Prenda.kt) — listas cerradas de
+         tipos y tallas.
+
+     Fase 2 — Repositorios y AppContainer
+
+     - Nuevos:
+       - …/data/PrendasRepositorio.kt — envuelve el DAO.
+       - …/AppContainer.kt — crea la BD y expone los repositorios (se irá
+         ampliando en fases 5 y 6).
+       - …/InventarioApplication.kt — Application que crea el AppContainer.
+     - Modificados: AndroidManifest.xml (android:name=".InventarioApplication").
+     - Dependencias: lifecycle-viewmodel-compose y lifecycle-runtime-compose
+       (para viewModel(factory) y collectAsStateWithLifecycle) — se añaden aquí
+       o en fase 3, donde empiezan a usarse.
+
+     Fase 3 — P-01 Lista
+
+     - Nuevos:
+       - …/ui/lista/ListaUiState.kt — lista de prendas (+ orden actual, de
+         momento fijo RECIENTES).
+       - …/ui/lista/ListaViewModel.kt — StateFlow<ListaUiState> desde el
+         repositorio; cambiarVendida(prenda), borrar(prenda); factory con
+         AppContainer.
+       - …/ui/lista/PantallaLista.kt — Scaffold con TopAppBar + menú (Ordenar
+         por…, Ranking, Exportar; los no implementados aún quedan
+         desactivados/sin acción), FAB +, LazyColumn con fila (nombre, marca,
+         talla, precio venta, Checkbox, papelera con contentDescription), texto
+         "Todavía no hay prendas".
+       - …/ui/lista/DialogoBorrar.kt — D-01.
+       - …/ui/navegacion/NavegacionApp.kt — NavHost con rutas lista, nueva,
+         ranking (esta última con // TODO P-03 a mano).
+     - Modificados: MainActivity.kt (quitar Greeting, llamar a NavegacionApp),
+       res/values/strings.xml, libs.versions.toml + app/build.gradle.kts
+       (navigation-compose).
+
+     Fase 4 — P-02 Nueva prenda
+
+     - Nuevos:
+       - …/ui/nueva/NuevaPrendaUiState.kt — textos de los campos, tipo/talla
+         elegidos, errores por campo, puedeGuardar.
+       - …/ui/nueva/NuevaPrendaViewModel.kt — validaciones de la sección 7
+         (vacío/espacios, longitud, ;, precio 0.01–9999.99 con coma o punto),
+         guardar(). El estado vive en el ViewModel → sobrevive a la rotación
+         (PA-14).
+       - …/ui/nueva/PantallaNuevaPrenda.kt — 4 OutlinedTextField con mensaje de
+         error, 2 ExposedDropdownMenuBox (tipo, talla), botón Guardar, flecha
+         atrás.
+     - Modificados: NavegacionApp.kt (tras guardar, volver a P-01 y mostrar M-01
+       "Prenda guardada" en su Snackbar), strings.xml.
+
+     Fase 5 — DataStore (orden, RF-05)
+
+     - Nuevos:
+       - …/data/Orden.kt — enum NOMBRE, PRECIO, RECIENTES.
+       - …/data/PreferenciasRepositorio.kt — orden: Flow<Orden> (por defecto
+         RECIENTES) y guardarOrden() suspend.
+       - …/ui/lista/DialogoOrden.kt — D-02 con RadioButtons, Cancelar/Aceptar.
+     - Modificados: dependencias datastore-preferences; AppContainer.kt;
+       ListaViewModel.kt (combine de prendas + orden y ordenación: nombre A-Z,
+       precio desc, id desc); PantallaLista.kt (activar "Ordenar por…");
+       strings.xml.
+
+     Fase 6 — CSV (RF-06)
+
+     - Nuevos: …/data/FicherosRepositorio.kt — exportar(prendas): Boolean/Result
+       que sobrescribe filesDir/inventario.csv con cabecera
+       nombre;tipo;marca;talla;precioCompra;precioVenta y una línea por prenda
+       no vendida, en withContext(Dispatchers.IO).
+     - Modificados: AppContainer.kt, ListaViewModel.kt (exportar() que emite un
+       evento M-02/M-03), PantallaLista.kt (activar "Exportar" y mostrar
+       Snackbar), strings.xml.
+
+     Fase 7 — Revisión
+
+     - Repasar contra la especificación: todos los textos en strings.xml,
+       colores de MaterialTheme.colorScheme (claro/oscuro), contentDescription
+       en botones de solo icono, comentarios en español, sin dependencias sin
+       usar (comprobar libs.versions.toml y app/build.gradle.kts).
+     - Recorrer las pruebas PA-01 a PA-10, PA-14 y PA-15 (las de ranking
+       PA-11/12/13/16 quedan para cuando el usuario haga P-03).
+     - Posible limpieza: ExampleUnitTest/ExampleInstrumentedTest se dejan salvo
+       que se indique lo contrario.
+     - No se crean archivos nuevos salvo correcciones que salgan de la revisión.
+
+     Verificación
+
+     - Cada fase: ./gradlew assembleDebug sin errores.
+     - Fases 3–6: ejecutar en emulador y comprobar las PA correspondientes
+       (PA-05/07/08 en fase 3; PA-01–04, 14, 15 en fase 4; PA-06 y PA-09 en fase
+       5; PA-10 en fase 6 revisando inventario.csv con Device Explorer).
+
+● Tienes el plan aprobado, pero no he escrito código: me pediste solo la
+  propuesta. Queda así, con lo que me contestaste:
+
+  Fase: 1 Room
+  Archivos nuevos: data/Prenda.kt, data/PrendaDao.kt,
+    data/InventarioDatabase.kt, data/Opciones.kt (tipos y tallas)
+  Archivos que se modifican: libs.versions.toml y los dos build.gradle.kts
+    (para añadir KSP y Room)
+  ────────────────────────────────────────
+  Fase: 2 Repositorios y AppContainer
+  Archivos nuevos: data/PrendasRepositorio.kt, AppContainer.kt,
+    InventarioApplication.kt
+  Archivos que se modifican: AndroidManifest.xml
+  ────────────────────────────────────────
+  Fase: 3 P-01 Lista
+  Archivos nuevos: ui/lista/ListaUiState.kt, ui/lista/ListaViewModel.kt,
+    ui/lista/PantallaLista.kt, ui/lista/DialogoBorrar.kt,
+    ui/navegacion/NavegacionApp.kt
+  Archivos que se modifican: MainActivity.kt, strings.xml y las dependencias
+    de navigation-compose y lifecycle-compose
+  ────────────────────────────────────────
+  Fase: 4 P-02 Nueva prenda
+  Archivos nuevos: ui/nueva/NuevaPrendaUiState.kt,
+    ui/nueva/NuevaPrendaViewModel.kt, ui/nueva/PantallaNuevaPrenda.kt
+  Archivos que se modifican: NavegacionApp.kt (para el mensaje M-01),
+    strings.xml
+  ────────────────────────────────────────
+  Fase: 5 DataStore
+  Archivos nuevos: data/Orden.kt, data/PreferenciasRepositorio.kt,
+    ui/lista/DialogoOrden.kt
+  Archivos que se modifican: AppContainer.kt, ListaViewModel.kt (para aplicar
+    el orden guardado), PantallaLista.kt, strings.xml y la dependencia de
+    DataStore
+  ────────────────────────────────────────
+  Fase: 6 CSV
+  Archivos nuevos: data/FicherosRepositorio.kt
+  Archivos que se modifican: AppContainer.kt, ListaViewModel.kt,
+    PantallaLista.kt (para los mensajes M-02 y M-03), strings.xml
+  ────────────────────────────────────────
+  Fase: 7 Revisión
+  Archivos nuevos: Ninguno, salvo que la revisión obligue a corregir algo
+  Archivos que se modifican: Lo que haga falta según la especificación
+
+  En la fase 7 compruebo que todos los textos estén en strings.xml, que se vea
+  bien en modo claro y oscuro, que los botones de solo icono tengan descripción,
+  que los comentarios estén en español y que no sobre ninguna dependencia.
+  También repaso las pruebas PA que no dependen del ranking.
+
+  Lo que decidiste:
+  - P-03 Ranking lo haces tú. Solo dejo la opción "Ranking" en el menú y la ruta
+    ranking en el NavHost, marcada con un // TODO.
+  - RF-09 y RF-10 quedan fuera.
+  - La navegación será con Navigation Compose.
+  - Los commits los haces tú. Al acabar cada fase compilo con assembleDebug y me
+    paro para que lo revises.
+
+  Hasta la fase 5, la lista de P-01 sale siempre en el orden "más recientes", y
+  las opciones "Ordenar por…" y "Exportar" están desactivadas hasta sus fases.
+
+  ¿Empiezo con la fase 1?
+
+✻ Sautéed for 57s · done 8:58
+
+❯ Sí, empieza con la fase 1                                                     
+
+  Listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● Uso Room 2.8.5 y KSP 2.3.15, que ya están en la caché de Gradle (KSP 2.3.x es
+  compatible con el Kotlin integrado de AGP 9).
+
+● Update(gradle\libs.versions.toml)
+  ⎿  Added 2 lines
+       8  activityCompose = "1.13.0"
+       9  kotlin = "2.2.10"
+      10  composeBom = "2026.02.01"
+      11 +room = "2.8.5"                                                 
+      12 +ksp = "2.3.15"                                                 
+      13 
+      14  [libraries]
+      15  androidx-core-ktx = { group = "androidx.core", name = "core-ktx
+          ", version.ref = "coreKtx" }
+
+● Update(gradle\libs.versions.toml)
+  ⎿  Added 3 lines
+      26  androidx-compose-ui-test-manifest = { group = "androidx.compose
+          .ui", name = "ui-test-manifest" }
+      27  androidx-compose-ui-test-junit4 = { group = "androidx.compose.u
+          i", name = "ui-test-junit4" }
+      28  androidx-compose-material3 = { group = "androidx.compose.materi
+          al3", name = "material3" }
+      29 +androidx-room-runtime = { group = "androidx.room", name = "room
+         +-runtime", version.ref = "room" }                              
+      30 +androidx-room-ktx = { group = "androidx.room", name = "room-ktx
+         +", version.ref = "room" }                                      
+      31 +androidx-room-compiler = { group = "androidx.room", name = "roo
+         +m-compiler", version.ref = "room" }                            
+      32 
+      33  [plugins]
+      34  android-application = { id = "com.android.application", version
+          .ref = "agp" }
+
+● Update(gradle\libs.versions.toml)
+  ⎿  Added 1 line
+      33  [plugins]
+      34  android-application = { id = "com.android.application", version
+          .ref = "agp" }
+      35  kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose",
+          version.ref = "kotlin" }
+      36 +ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }  
+      37 
+
+● Update(build.gradle.kts)
+  ⎿  Added 1 line
+      2  plugins {
+      3      alias(libs.plugins.android.application) apply false
+      4      alias(libs.plugins.kotlin.compose) apply false
+      5 +    alias(libs.plugins.ksp) apply false                         
+      6  }
+        \ No newline at end of file
+
+● Update(app\build.gradle.kts)
+  ⎿  Added 1 line
+      1  plugins {
+      2      alias(libs.plugins.android.application)
+      3      alias(libs.plugins.kotlin.compose)
+      4 +    alias(libs.plugins.ksp)                                     
+      5  }
+      6 
+      7  android {
+
+● Update(app\build.gradle.kts)
+  ⎿  Added 4 lines
+      45      implementation(libs.androidx.compose.ui.tooling.preview)
+      46      implementation(libs.androidx.core.ktx)
+      47      implementation(libs.androidx.lifecycle.runtime.ktx)
+      48 +    // Room: base de datos local de prendas (el compilador se e
+         +jecuta con KSP)                                                
+      49 +    implementation(libs.androidx.room.runtime)                 
+      50 +    implementation(libs.androidx.room.ktx)                     
+      51 +    ksp(libs.androidx.room.compiler)                           
+      52      testImplementation(libs.junit)
+      53      androidTestImplementation(platform(libs.androidx.compose.bo
+          m))
+      54      androidTestImplementation(libs.androidx.compose.ui.test.jun
+          it4)
+
+● Ahora las clases de datos.
+
+● Write(app\src\main\java\com\example\inventariotienda\data\Prenda.kt)
+  ⎿  Wrote 29 lines to
+     app\src\main\java\com\example\inventariotienda\data\Prenda.kt
+       1 package com.example.inventariotienda.data
+       2 
+       3 import androidx.room.Entity
+       4 import androidx.room.PrimaryKey
+       5 
+       6 /**
+       7  * Una prenda del inventario (tabla "prendas").
+       8  * Cada prenda es única: no hay cantidades. Solo se modifica el
+         campo [vendida].
+       9  */
+     … +20 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\data\Opciones.kt)
+  ⎿  Wrote 11 lines to
+     app\src\main\java\com\example\inventariotienda\data\Opciones.kt
+       1 package com.example.inventariotienda.data
+       2 
+       3 /**
+       4  * Listas cerradas de valores para los desplegables de tipo y ta
+         lla.
+       5  * Son datos que se guardan en la base de datos, no textos de la
+          interfaz,
+       6  * por eso están aquí y no en strings.xml.
+       7  */
+       8 object Opciones {
+     … +3 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\data\PrendaDao.kt)
+  ⎿  Wrote 37 lines to
+     app\src\main\java\com\example\inventariotienda\data\PrendaDao.kt
+       1 package com.example.inventariotienda.data
+       2 
+       3 import androidx.room.Dao
+       4 import androidx.room.Delete
+       5 import androidx.room.Insert
+       6 import androidx.room.Query
+       7 import androidx.room.Update
+       8 import kotlinx.coroutines.flow.Flow
+       9 
+      10 /**
+     … +27 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\data\InventarioDatabase.k
+       t)
+  ⎿  Wrote 32 lines to app\src\main\java\com\example\inventariotienda\data\
+     InventarioDatabase.kt
+       1 package com.example.inventariotienda.data
+       2 
+       3 import android.content.Context
+       4 import androidx.room.Database
+       5 import androidx.room.Room
+       6 import androidx.room.RoomDatabase
+       7 
+       8 /**
+       9  * Base de datos Room de la app. Solo tiene la tabla de prendas.
+      10  */
+     … +22 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+● La fase 1 está terminada y assembleDebug compila bien (BUILD SUCCESSFUL). KSP
+  ha generado sin errores el código de Room.
+
+  Dependencias (gradle/libs.versions.toml, build.gradle.kts y
+  app/build.gradle.kts):
+  - Room 2.8.5 (room-runtime, room-ktx y room-compiler, este último procesado
+    con KSP).
+  - KSP 2.3.15. Ya estaban descargadas en tu caché de Gradle, y esta versión de
+    KSP funciona con el Kotlin que trae AGP 9.
+
+  Archivos nuevos en app/src/main/java/com/example/inventariotienda/data/:
+  - Prenda.kt: la tabla prendas, con id autogenerado y vendida = false por
+    defecto.
+  - Opciones.kt: las listas cerradas de tipos y tallas. No van en strings.xml
+    porque son valores que se guardan en la base de datos, no textos de la
+    pantalla.
+  - PrendaDao.kt: tiene estas funciones:
+    - obtenerTodas() devuelve un Flow con las más recientes primero.
+    - obtenerNoVendidas() es suspend y la usará el CSV.
+    - insertar, actualizar y borrar son suspend.
+  - InventarioDatabase.kt: la base de datos, versión 1, con una única instancia
+    compartida (getDatabase). Puse exportSchema = false para que Room no pida
+    una carpeta de esquemas.
+
+  Para que lo sepas:
+  - La consulta del ranking no está en el DAO, porque esa parte la haces tú.
+  - El CSV sacará las prendas de la más reciente a la más antigua. La
+    especificación no dice en qué orden; si prefieres otro, se cambia en la
+    consulta.
+  - Al compilar sale el aviso "Unable to strip libandroidx.graphics.path.so".
+    Viene de Compose, no afecta a la app y ya salía antes de mis cambios.
+
+  No he hecho commit. Cuando lo revises, sigo con la fase 2 (repositorios y
+  AppContainer).
+
+✻ Baked for 3m 2s · done 9:05
+
+❯ Sí, sigue con la fase 2                                                       
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(app\src\main\AndroidManifest.xml)
+  ⎿  Added 1 line
+      3      xmlns:tools="http://schemas.android.com/tools">
+      4 
+      5      <application
+      6 +        android:name=".InventarioApplication"                   
+      7          android:allowBackup="true"
+      8          android:dataExtractionRules="@xml/data_extraction_rules"
+      9          android:fullBackupContent="@xml/backup_rules"
+
+● Write(app\src\main\java\com\example\inventariotienda\data\PrendasRepositorio.k
+       t)
+  ⎿  Wrote 22 lines to app\src\main\java\com\example\inventariotienda\data\
+     PrendasRepositorio.kt
+      1 package com.example.inventariotienda.data
+      2 
+      3 import kotlinx.coroutines.flow.Flow
+      4 
+      5 /**
+      6  * Punto de acceso a las prendas para los ViewModel.
+      7  * Oculta el DAO para que la interfaz no dependa directamente de
+        Room.
+      8  */
+      9 class PrendasRepositorio(private val prendaDao: PrendaDao) {
+     … +13 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\AppContainer.kt)
+  ⎿  Wrote 18 lines to
+     app\src\main\java\com\example\inventariotienda\AppContainer.kt
+       1 package com.example.inventariotienda
+       2 
+       3 import android.content.Context
+       4 import com.example.inventariotienda.data.InventarioDatabase
+       5 import com.example.inventariotienda.data.PrendasRepositorio
+       6 
+       7 /**
+       8  * Contenedor de dependencias de la app.
+       9  * Crea una sola vez los repositorios y los comparte con todos l
+         os ViewModel.
+     … +9 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\InventarioApplication.kt)
+  ⎿  Wrote 17 lines to app\src\main\java\com\example\inventariotienda\Inven
+     tarioApplication.kt
+      1 package com.example.inventariotienda
+      2 
+      3 import android.app.Application
+      4 
+      5 /**
+      6  * Clase Application de la app (declarada con android:name en el
+        manifest).
+      7  * Crea el AppContainer al arrancar para que esté disponible en t
+        oda la app.
+      8  */
+     … +9 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● La fase 2 está terminada y assembleDebug compila bien (BUILD SUCCESSFUL).
+
+  Archivos nuevos:
+  - data/PrendasRepositorio.kt: recibe el PrendaDao y ofrece las mismas
+    operaciones que él. Así las pantallas no dependen de Room directamente.
+  - AppContainer.kt: crea el prendasRepositorio una sola vez y lo comparte con
+    toda la app. La base de datos no se abre hasta la primera vez que se usa el
+    repositorio. En las fases 5 y 6 le añadiré PreferenciasRepositorio y
+    FicherosRepositorio.
+  - InventarioApplication.kt: crea el AppContainer al arrancar la app y lo
+    guarda en container.
+
+  Archivo modificado:
+  - AndroidManifest.xml: añadí android:name=".InventarioApplication" para que
+    Android use esa clase al arrancar.
+
+  Las dependencias lifecycle-viewmodel-compose y lifecycle-runtime-compose las
+  añadiré en la fase 3, que es donde se usan por primera vez, para no tener
+  ninguna dependencia sin usar.
+
+  No he hecho commit. Cuando lo revises, sigo con la fase 3 (P-01 Lista).
+
+✻ Worked for 16s · done 9:08
+
+❯ sigue con la fase 3                                                           
+
+  Ran 3 shell commands · 1 failed (ctrl+o to expand)
+
+● Sigo las convenciones de tus otros proyectos, con navigationCompose en 2.10.2
+  y material-icons-core desde el BOM. Después revisaré cómo montaste ViewModel y
+  navegación en u2e5_RuizOrejon para mantener el mismo estilo. · summary
+
+  Searched for 1 pattern, read 2 files (ctrl+o to expand)
+
+● Sigo el mismo estilo que en u2e5_RuizOrejon: factory en el companion object
+  del ViewModel, rutas como texto y un NavHost que recibe el AppContainer.
+  Primero, las dependencias:
+
+● Update(gradle\libs.versions.toml)
+  ⎿  Added 1 line
+      10  composeBom = "2026.02.01"
+      11  room = "2.8.5"
+      12  ksp = "2.3.15"
+      13 +navigationCompose = "2.10.2"                                   
+      14 
+      15  [libraries]
+      16  androidx-core-ktx = { group = "androidx.core", name = "core-ktx
+          ", version.ref = "coreKtx" }
+
+● Update(gradle\libs.versions.toml)
+  ⎿  Added 4 lines
+      27  androidx-compose-ui-test-manifest = { group = "androidx.compose
+          .ui", name = "ui-test-manifest" }
+      28  androidx-compose-ui-test-junit4 = { group = "androidx.compose.u
+          i", name = "ui-test-junit4" }
+      29  androidx-compose-material3 = { group = "androidx.compose.materi
+          al3", name = "material3" }
+      30 +androidx-compose-material-icons-core = { group = "androidx.comp
+         +ose.material", name = "material-icons-core" }                  
+      31 +androidx-lifecycle-viewmodel-compose = { group = "androidx.life
+         +cycle", name = "lifecycle-viewmodel-compose", version.ref = "li
+         +fecycleRuntimeKtx" }                                           
+      32 +androidx-lifecycle-runtime-compose = { group = "androidx.lifecy
+         +cle", name = "lifecycle-runtime-compose", version.ref = "lifecy
+         +cleRuntimeKtx" }                                               
+      33 +androidx-navigation-compose = { group = "androidx.navigation", 
+         +name = "navigation-compose", version.ref = "navigationCompose" 
+         +}                                                              
+      34  androidx-room-runtime = { group = "androidx.room", name = "room
+          -runtime", version.ref = "room" }
+      35  androidx-room-ktx = { group = "androidx.room", name = "room-ktx
+          ", version.ref = "room" }
+      36  androidx-room-compiler = { group = "androidx.room", name = "roo
+          m-compiler", version.ref = "room" }
+
+● Update(app\build.gradle.kts)
+  ⎿  Added 7 lines
+      45      implementation(libs.androidx.compose.ui.tooling.preview)
+      46      implementation(libs.androidx.core.ktx)
+      47      implementation(libs.androidx.lifecycle.runtime.ktx)
+      48 +    // Iconos de Material (añadir, borrar, menú)               
+      49 +    implementation(libs.androidx.compose.material.icons.core)  
+      50 +    // ViewModel en Compose y recogida de Flow respetando el ci
+         +clo de vida                                                    
+      51 +    implementation(libs.androidx.lifecycle.viewmodel.compose)  
+      52 +    implementation(libs.androidx.lifecycle.runtime.compose)    
+      53 +    // Navegación entre pantallas                              
+      54 +    implementation(libs.androidx.navigation.compose)           
+      55      // Room: base de datos local de prendas (el compilador se e
+          jecuta con KSP)
+      56      implementation(libs.androidx.room.runtime)
+      57      implementation(libs.androidx.room.ktx)
+
+  Read 1 file (ctrl+o to expand)
+
+● Write(app\src\main\res\values\strings.xml)
+  ⎿  Added 21 lines, removed 2 lines
+       1  <resources>
+       2 -    <string name="app_name">InventarioTienda</string>          
+       3 -</resources>                                                   
+         \ No newline at end of file
+       2 +    <string name="app_name">Stock Ropa</string>                
+       3 +                                                               
+       4 +    <!-- P-01 Lista -->                                        
+       5 +    <string name="lista_vacia">Todavía no hay prendas</string> 
+       6 +    <string name="marca_talla">%1$s · Talla %2$s</string>      
+       7 +    <string name="precio_euros">%1$.2f €</string>              
+       8 +    <string name="nueva_prenda">Nueva prenda</string>          
+       9 +    <string name="mas_opciones">Más opciones</string>          
+      10 +    <string name="borrar_prenda">Borrar %1$s</string>          
+      11 +    <string name="marcar_vendida">%1$s vendida</string>        
+      12 +                                                               
+      13 +    <!-- Menú de la barra superior -->                         
+      14 +    <string name="menu_ordenar">Ordenar por…</string>          
+      15 +    <string name="menu_ranking">Ranking</string>               
+      16 +    <string name="menu_exportar">Exportar</string>             
+      17 +                                                               
+      18 +    <!-- D-01 Borrar prenda -->                                
+      19 +    <string name="dialogo_borrar_titulo">¿Borrar %1$s?</string>
+      20 +    <string name="cancelar">Cancelar</string>                  
+      21 +    <string name="borrar">Borrar</string>                      
+      22 +</resources>                                                   
+
+● Write(app\src\main\java\com\example\inventariotienda\ui\lista\ListaUiState.kt)
+  ⎿  Wrote 14 lines to app\src\main\java\com\example\inventariotienda\ui\li
+     sta\ListaUiState.kt
+       1 package com.example.inventariotienda.ui.lista
+       2 
+       3 import com.example.inventariotienda.data.Prenda
+       4 
+       5 /**
+       6  * Estado de la pantalla P-01 Lista.
+       7  */
+       8 data class ListaUiState(
+       9     // Prendas en el orden en que se muestran (de momento, más r
+         ecientes primero)
+     … +5 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\ui\lista\ListaViewModel.k
+       t)
+  ⎿  Wrote 58 lines to app\src\main\java\com\example\inventariotienda\ui\li
+     sta\ListaViewModel.kt
+       1 package com.example.inventariotienda.ui.lista
+       2 
+       3 import androidx.lifecycle.ViewModel
+       4 import androidx.lifecycle.ViewModelProvider
+       5 import androidx.lifecycle.viewModelScope
+       6 import androidx.lifecycle.viewmodel.initializer
+       7 import androidx.lifecycle.viewmodel.viewModelFactory
+       8 import com.example.inventariotienda.data.Prenda
+       9 import com.example.inventariotienda.data.PrendasRepositorio
+      10 import kotlinx.coroutines.flow.MutableStateFlow
+     … +48 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\ui\lista\DialogoBorrar.kt
+       )
+  ⎿  Wrote 33 lines to app\src\main\java\com\example\inventariotienda\ui\li
+     sta\DialogoBorrar.kt
+       1 package com.example.inventariotienda.ui.lista
+       2 
+       3 import androidx.compose.material3.AlertDialog
+       4 import androidx.compose.material3.Text
+       5 import androidx.compose.material3.TextButton
+       6 import androidx.compose.runtime.Composable
+       7 import androidx.compose.ui.res.stringResource
+       8 import com.example.inventariotienda.R
+       9 
+      10 /**
+     … +23 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\ui\lista\PantallaLista.kt
+       )
+  ⎿  Wrote 209 lines to app\src\main\java\com\example\inventariotienda\ui\l
+     ista\PantallaLista.kt
+       1 package com.example.inventariotienda.ui.lista
+       2 
+       3 import androidx.compose.foundation.layout.Arrangement
+       4 import androidx.compose.foundation.layout.Box
+       5 import androidx.compose.foundation.layout.Column
+       6 import androidx.compose.foundation.layout.PaddingValues
+       7 import androidx.compose.foundation.layout.Row
+       8 import androidx.compose.foundation.layout.fillMaxSize
+       9 import androidx.compose.foundation.layout.fillMaxWidth
+      10 import androidx.compose.foundation.layout.padding
+     … +199 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\ui\navegacion\NavegacionA
+       pp.kt)
+  ⎿  Wrote 55 lines to app\src\main\java\com\example\inventariotienda\ui\na
+     vegacion\NavegacionApp.kt
+       1 package com.example.inventariotienda.ui.navegacion
+       2 
+       3 import androidx.compose.runtime.Composable
+       4 import androidx.lifecycle.viewmodel.compose.viewModel
+       5 import androidx.navigation.compose.NavHost
+       6 import androidx.navigation.compose.composable
+       7 import androidx.navigation.compose.rememberNavController
+       8 import com.example.inventariotienda.AppContainer
+       9 import com.example.inventariotienda.ui.lista.ListaViewModel
+      10 import com.example.inventariotienda.ui.lista.PantallaLista
+     … +45 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\example\inventariotienda\MainActivity.kt)  ⎿  Added 7 lines, removed 29 lines
+       4  import androidx.activity.ComponentActivity
+       5  import androidx.activity.compose.setContent
+       6  import androidx.activity.enableEdgeToEdge
+       7 -import androidx.compose.foundation.layout.fillMaxSize          
+       8 -import androidx.compose.foundation.layout.padding              
+       9 -import androidx.compose.material3.Scaffold                     
+      10 -import androidx.compose.material3.Text                         
+      11 -import androidx.compose.runtime.Composable                     
+      12 -import androidx.compose.ui.Modifier                            
+      13 -import androidx.compose.ui.tooling.preview.Preview             
+       7 +import com.example.inventariotienda.ui.navegacion.NavegacionApp
+       8  import com.example.inventariotienda.ui.theme.InventarioTiendaTh
+          eme
+       9 
+      10 +/**                                                            
+      11 + * Única actividad de la app: aplica el tema y arranca la naveg
+         +ación.                                                         
+      12 + */                                                            
+      13  class MainActivity : ComponentActivity() {
+      14      override fun onCreate(savedInstanceState: Bundle?) {
+      15          super.onCreate(savedInstanceState)
+      16          enableEdgeToEdge()
+      17 +        // Contenedor de dependencias creado en InventarioAppli
+         +cation                                                         
+      18 +        val container = (application as InventarioApplication).
+         +container                                                      
+      19          setContent {
+      20              InventarioTiendaTheme {
+      22 -                Scaffold(modifier = Modifier.fillMaxSize()) { i
+         -nnerPadding ->                                                 
+      23 -                    Greeting(                                  
+      24 -                        name = "Android",                      
+      25 -                        modifier = Modifier.padding(innerPaddin
+         -g)                                                             
+      26 -                    )                                          
+      27 -                }                                              
+      21 +                NavegacionApp(container = container)           
+      22              }
+      23          }
+      24      }
+      25  }
+      32 -                                                               
+      33 -@Composable                                                    
+      34 -fun Greeting(name: String, modifier: Modifier = Modifier) {    
+      35 -    Text(                                                      
+      36 -        text = "Hello $name!",                                 
+      37 -        modifier = modifier                                    
+      38 -    )                                                          
+      39 -}                                                              
+      40 -                                                               
+      41 -@Preview(showBackground = true)                                
+      42 -@Composable                                                    
+      43 -fun GreetingPreview() {                                        
+      44 -    InventarioTiendaTheme {                                    
+      45 -        Greeting("Android")                                    
+      46 -    }                                                          
+      47 -}                                                              
+         \ No newline at end of file
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Compila sin errores ni avisos. Miro si hay un emulador o un móvil conectado
+  para probarlo:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● La fase 3 está terminada y compila sin errores ni avisos (BUILD SUCCESSFUL),
+  pero no la he probado en un móvil: no había ningún emulador ni dispositivo
+  conectado.
+
+  Dependencias: añadí navigation-compose 2.10.2, la misma versión que en tus
+  otros proyectos. También lifecycle-viewmodel-compose y
+  lifecycle-runtime-compose (2.11.1, la versión de lifecycle que ya tenía el
+  proyecto) y material-icons-core para los iconos.
+
+  Archivos nuevos:
+  - ui/lista/ListaUiState.kt: guarda las prendas y un campo cargando. Ese campo
+    evita que "Todavía no hay prendas" aparezca un instante al abrir la app,
+    antes de que lleguen los datos de Room.
+  - ui/lista/ListaViewModel.kt: recibe la lista de prendas de Room y tiene dos
+    funciones:
+    - cambiarVendida(prenda) guarda la prenda con vendida al revés de como
+      estaba.
+    - borrar(prenda) la elimina.
+
+    La factory va en el companion, como en tus otros proyectos.
+  - ui/lista/PantallaLista.kt: barra superior con el título y el menú ⋮, botón
+    +, y una LazyColumn con una tarjeta por prenda. Cada tarjeta lleva casilla
+    de vendida, nombre, "marca · Talla X", precio en € y papelera. Si no hay
+    prendas, sale el texto "Todavía no hay prendas".
+  - ui/lista/DialogoBorrar.kt: el diálogo D-01 ("¿Borrar Sudadera Nike?" ·
+    Cancelar / Borrar). Si giras el móvil con el diálogo abierto, sigue abierto.
+  - ui/navegacion/NavegacionApp.kt: las tres rutas (lista, nueva y ranking). Las
+    dos últimas están vacías con un // TODO: nueva se rellena en la fase 4 y
+    ranking es tuya.
+
+  Archivos modificados:
+  - MainActivity.kt: quité el Greeting de la plantilla; ahora coge el container
+    de la Application y llama a NavegacionApp.
+  - strings.xml: están todos los textos de P-01 y D-01. Cambié app_name a "Stock
+    Ropa", el nombre de la especificación. Así se ve en la barra superior y
+    debajo del icono de la app. Si prefieres dejar "InventarioTienda", es un
+    cambio de una línea.
+
+  Cómo funciona ahora:
+  - "Ordenar por…" y "Exportar" están en el menú pero desactivados, hasta las
+    fases 5 y 6.
+  - "Ranking" y el botón + abren una pantalla en blanco. Con el botón atrás del
+    sistema se vuelve a la lista.
+  - La lista siempre sale con las más recientes primero.
+  - Los botones de solo icono (+, ⋮ y papelera) tienen descripción para el
+    lector de pantalla. La casilla de cada fila también, por ejemplo "Sudadera
+    Nike vendida".
+
+  Cuando conectes el móvil o abras el emulador, puedes comprobar PA-05 (app
+  vacía). PA-07 y PA-08 (borrar) necesitan poder añadir prendas, así que se
+  prueban después de la fase 4.
+
+  No he hecho commit. Cuando lo revises, sigo con la fase 4 (P-02 Nueva prenda).
+
+✻ Worked for 2m 36s · done 10:07

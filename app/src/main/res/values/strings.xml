@@ -1,3 +1,22 @@
 <resources>
-    <string name="app_name">InventarioTienda</string>
+    <string name="app_name">Stock Ropa</string>
+
+    <!-- P-01 Lista -->
+    <string name="lista_vacia">Todavía no hay prendas</string>
+    <string name="marca_talla">%1$s · Talla %2$s</string>
+    <string name="precio_euros">%1$.2f €</string>
+    <string name="nueva_prenda">Nueva prenda</string>
+    <string name="mas_opciones">Más opciones</string>
+    <string name="borrar_prenda">Borrar %1$s</string>
+    <string name="marcar_vendida">%1$s vendida</string>
+
+    <!-- Menú de la barra superior -->
+    <string name="menu_ordenar">Ordenar por…</string>
+    <string name="menu_ranking">Ranking</string>
+    <string name="menu_exportar">Exportar</string>
+
+    <!-- D-01 Borrar prenda -->
+    <string name="dialogo_borrar_titulo">¿Borrar %1$s?</string>
+    <string name="cancelar">Cancelar</string>
+    <string name="borrar">Borrar</string>
 </resources>
